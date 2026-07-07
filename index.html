@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Timesheet">
+<title>Timesheet</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  :root {
+    --navy:       #0d1b2e;
+    --navy-mid:   #1a2e47;
+    --green:      #7ab825;
+    --green-dark: #5e8f1a;
+    --white:      #ffffff;
+    --bg:         #f4f6f8;
+    --border:     #d0d8e2;
+    --text:       #1a2433;
+    --muted:      #6b7a8d;
+    --red:        #c0392b;
+    --red-light:  #fdf0ee;
+    --entry-bg:   #eef3f8;
+    --radius:     10px;
+    --font: -apple-system, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif;
+  }
+
+  html, body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 16px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── TABS ── */
+  .tabs {
+    display: flex;
+    background: var(--navy);
+    border-bottom: 2px solid var(--green);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .tab {
+    flex: 1;
+    padding: 14px 0;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 600;
+    color: rgba(255,255,255,0.5);
+    cursor: pointer;
+    border: none;
+    background: none;
+    -webkit-appearance: none;
+    transition: color 0.15s, background 0.15s;
+  }
+  .tab.active { color: var(--white); background: rgba(122,184,37,0.14); }
+
+  main { padding: 0 0 100px; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* ── INSTRUCTIONS (collapsible) ── */
+  .instr-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 11px 16px;
+    background: var(--white);
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    gap: 10px;
+  }
+  .instr-bar-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .instr-bar .session-pill {
+    font-size: 12.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .instr-bar .session-pill strong { color: var(--navy); }
+  .instr-toggle {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--green-dark);
+    white-space: nowrap;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .instr-toggle .arrow { transition: transform 0.2s; display: inline-block; }
+  .instr-toggle.open .arrow { transform: rotate(180deg); }
+
+  .instr-body {
+    display: none;
+    padding: 14px 16px 16px;
+    background: var(--white);
+    border-bottom: 1.5px solid var(--green);
+  }
+  .instr-body.open { display: block; }
+  .instr-body ol { margin: 0 0 0 18px; padding: 0; }
+  .instr-body li {
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--text);
+    margin-bottom: 6px;
+  }
+  .instr-body li:last-child { margin-bottom: 0; }
+
+  /* ── FORM ── */
+  .form-section { padding: 14px 16px 8px; }
+
+  .section-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  .field { margin-bottom: 11px; }
+
+  .field-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 11px;
+  }
+  .field-row .field { margin-bottom: 0; }
+  .field-row.hours-row     { grid-template-columns: 1fr; }      /* billable-only employee: full width */
+  .field-row.hours-row.two { grid-template-columns: 1fr 1fr; } /* working employee: billable | working */
+  .field-row label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .field-label-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .field label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  .weekday-chip {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--green-dark);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+
+  .opt-tag {
+    color: var(--muted);
+    font-weight: 400;
+    text-transform: none;
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+
+  .field input,
+  .field select,
+  .field textarea {
+    width: 100%;
+    padding: 11px 13px;
+    background: var(--white);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 16px;
+    font-family: var(--font);
+    color: var(--text);
+    -webkit-appearance: none;
+    appearance: none;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .field input:focus,
+  .field select:focus,
+  .field textarea:focus { border-color: var(--green); }
+
+  .field select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%236b7a8d' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    padding-right: 36px;
+  }
+
+  .field textarea { resize: none; height: 72px; line-height: 1.4; }
+
+  .hours-wrap { position: relative; }
+  .hours-wrap input { padding-right: 42px; }
+  .hours-wrap .unit {
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 500;
+    pointer-events: none;
+  }
+
+  .field.error input,
+  .field.error select,
+  .field.error textarea { border-color: var(--red); background: var(--red-light); }
+  .field .err-msg { font-size: 11px; color: var(--red); margin-top: 4px; display: none; }
+  .field.error .err-msg { display: block; }
+
+  .divider { height: 1px; background: var(--border); margin: 4px 16px 0; }
+
+  .add-wrap { padding: 14px 16px 0; }
+
+  .btn-add {
+    width: 100%;
+    padding: 15px;
+    background: var(--green);
+    color: var(--white);
+    border: none;
+    border-radius: var(--radius);
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    -webkit-appearance: none;
+    transition: background 0.15s;
+  }
+  .btn-add:active { background: var(--green-dark); }
+
+  /* ── ENTRIES ── */
+  .entries-header {
+    padding: 14px 16px 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .entries-title { font-size: 15px; font-weight: 700; color: var(--navy); }
+  .btn-clear-all {
+    font-size: 14px;
+    color: var(--red);
+    font-weight: 600;
+    background: none;
+    border: none;
+    cursor: pointer;
+    -webkit-appearance: none;
+  }
+
+  .empty-state { padding: 48px 24px; text-align: center; color: var(--muted); }
+  .empty-state .icon { font-size: 40px; margin-bottom: 12px; display: block; }
+  .empty-state p { font-size: 15px; line-height: 1.5; }
+
+  .group-wrap { padding: 8px 16px 0; }
+
+  .date-group {
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: 14px;
+  }
+  .date-header {
+    background: var(--navy);
+    color: var(--white);
+    font-size: 15px;
+    font-weight: 700;
+    padding: 10px 14px;
+  }
+  .emp-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--entry-bg);
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .emp-header .emp-name { font-size: 14px; font-weight: 700; color: var(--navy); }
+  .emp-header .emp-hrs  { font-size: 13px; font-weight: 700; color: var(--green-dark); text-align: right; }
+  .emp-header .emp-hrs .wk { color: var(--muted); }
+
+  .entry-row { padding: 13px 14px; border-bottom: 1px solid var(--border); }
+  .entry-row:last-child { border-bottom: none; }
+  .entry-row-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .entry-row .cust  { font-size: 16px; font-weight: 700; color: var(--text); }
+  .entry-row .jobpo { font-size: 14px; color: var(--muted); margin-top: 2px; font-weight: 500; }
+  .entry-row .desc  { font-size: 14.5px; color: var(--text); margin-top: 4px; line-height: 1.45; }
+  .entry-row .enotes { font-size: 13.5px; color: var(--muted); margin-top: 5px; line-height: 1.4; }
+  .entry-row .enotes::before { content: "Note: "; font-weight: 600; }
+
+  .entry-badges { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; flex-shrink: 0; }
+  .badge { font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 20px; white-space: nowrap; }
+  .badge.bill { background: var(--green); color: var(--white); }
+  .badge.work { background: #dfe6ee; color: var(--navy); }
+
+  .entry-mini-actions { display: flex; gap: 18px; margin-top: 10px; }
+  .mini-btn {
+    font-size: 14px;
+    font-weight: 600;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 2px 0;
+    -webkit-appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .mini-btn.edit   { color: var(--navy); }
+  .mini-btn.delete { color: var(--red);  }
+
+  .entry-edit-form {
+    margin-top: 12px;
+    padding: 13px;
+    border-radius: 8px;
+    background: var(--entry-bg);
+    border: 1px solid var(--border);
+    display: none;
+  }
+  .entry-edit-form.open { display: block; }
+  .entry-edit-form .field { margin-bottom: 10px; }
+  .entry-edit-form .field:last-of-type { margin-bottom: 0; }
+  .entry-edit-form .field input,
+  .entry-edit-form .field select,
+  .entry-edit-form .field textarea { font-size: 15px; padding: 10px 12px; }
+  .entry-edit-form .field textarea { height: 60px; }
+
+  .edit-save-btn {
+    width: 100%;
+    margin-top: 12px;
+    padding: 13px;
+    background: var(--navy);
+    color: var(--white);
+    border: none;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    -webkit-appearance: none;
+  }
+  .edit-save-btn:active { background: var(--navy-mid); }
+
+  /* ── SEND ── */
+  .send-section { padding: 18px 16px 0; }
+
+  .send-preview {
+    background: var(--navy);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .send-preview-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--green);
+    margin-bottom: 10px;
+  }
+  .send-preview pre {
+    font-family: 'SF Mono', 'Courier New', monospace;
+    font-size: 11px;
+    color: rgba(255,255,255,0.85);
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.6;
+  }
+  .send-empty { color: rgba(255,255,255,0.4); font-size: 13px; }
+
+  .send-info {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.5;
+    margin-bottom: 16px;
+    padding: 11px 13px;
+    background: var(--white);
+    border-radius: 8px;
+    border-left: 3px solid var(--green);
+  }
+  .send-info strong { color: var(--navy); }
+
+  .send-to { font-size: 12px; color: var(--muted); text-align: center; margin-bottom: 6px; }
+
+  .btn-send {
+    width: 100%;
+    padding: 16px;
+    border: none;
+    border-radius: var(--radius);
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 14px;
+    -webkit-appearance: none;
+    transition: background 0.15s, opacity 0.15s;
+  }
+  .btn-send:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-send.email { background: var(--green); color: var(--white); }
+  .btn-send.email:not(:disabled):active { background: var(--green-dark); }
+  .btn-send.sms   { background: var(--navy); color: var(--white); }
+  .btn-send.sms:not(:disabled):active   { background: var(--navy-mid); }
+
+  .btn-clear-batch {
+    width: 100%;
+    padding: 13px;
+    border: 1.5px solid var(--red);
+    border-radius: var(--radius);
+    background: none;
+    color: var(--red);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    -webkit-appearance: none;
+    margin-bottom: 8px;
+  }
+  .btn-clear-batch:disabled { opacity: 0.35; cursor: not-allowed; }
+  .btn-clear-batch:not(:disabled):active { background: var(--red-light); }
+
+  .footer-note {
+    padding: 16px 16px 8px;
+    font-size: 13px;
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.5;
+  }
+
+  /* ── SETTINGS (inline panel on Send tab) ── */
+  .settings-bar { display: flex; justify-content: flex-end; margin-bottom: 14px; }
+  .settings-toggle-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--navy);
+    background: var(--white);
+    border: 1.5px solid var(--border);
+    border-radius: 20px;
+    padding: 7px 14px;
+    cursor: pointer;
+    -webkit-appearance: none;
+  }
+  .settings-toggle-btn:active { background: var(--entry-bg); }
+  .settings-toggle-btn .gear { transition: transform 0.3s; display: inline-flex; }
+  .settings-toggle-btn.open .gear { transform: rotate(60deg); }
+
+  .settings-panel {
+    display: none;
+    background: var(--white);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 14px 4px;
+    margin-bottom: 16px;
+  }
+  .settings-panel.open { display: block; }
+  .settings-panel .field { margin-bottom: 11px; }
+  .settings-panel .field label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .settings-panel input[type="text"],
+  .settings-panel input[type="email"],
+  .settings-panel input[type="tel"] {
+    width: 100%;
+    padding: 11px 13px;
+    background: var(--white);
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 16px;                 /* keep >=16px: prevents iOS zoom on focus */
+    font-family: var(--font);
+    color: var(--text);
+    -webkit-appearance: none;
+    appearance: none;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .settings-panel input:focus { border-color: var(--green); }
+
+  .settings-emp-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: var(--muted);
+    margin: 2px 0 10px;
+    line-height: 1.4;
+  }
+  .settings-emp-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .settings-emp-row input[type="text"] { flex: 1; min-width: 0; }
+  .settings-work-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 2px;                 /* taller tap target on a phone */
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--navy);
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+  .settings-work-toggle input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--green);
+    flex-shrink: 0;
+    margin: 0;
+  }
+  .settings-remove {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: var(--white);
+    color: var(--red);
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    -webkit-appearance: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .settings-remove:active { background: var(--red-light); }
+  .settings-add {
+    width: 100%;
+    padding: 11px;
+    margin-bottom: 12px;
+    background: var(--white);
+    border: 1.5px dashed var(--border);
+    border-radius: var(--radius);
+    color: var(--navy);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    -webkit-appearance: none;
+  }
+  .settings-add:active { background: var(--entry-bg); }
+  .settings-save {
+    width: 100%;
+    padding: 14px;
+    background: var(--navy);
+    color: var(--white);
+    border: none;
+    border-radius: var(--radius);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    -webkit-appearance: none;
+    margin-bottom: 8px;
+  }
+  .settings-save:active { background: var(--navy-mid); }
+
+  /* ── TOAST ── */
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: var(--navy);
+    color: var(--white);
+    padding: 12px 20px;
+    border-radius: 24px;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    z-index: 999;
+    transition: transform 0.25s ease;
+    border: 1.5px solid var(--green);
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('form')">Add Entry</button>
+  <button class="tab" onclick="switchTab('entries')">Entries</button>
+  <button class="tab" onclick="switchTab('send')">Send</button>
+</div>
+
+<main>
+
+  <!-- ── FORM PANEL ── -->
+  <div class="panel active" id="panel-form">
+
+    <!-- Collapsed instructions bar -->
+    <div class="instr-bar" onclick="toggleInstr()">
+      <div class="instr-bar-left">
+        <span class="session-pill"><strong>Entries save on this phone.</strong> Send before closing.</span>
+      </div>
+      <span class="instr-toggle" id="instrToggle">
+        How it works <span class="arrow">▼</span>
+      </span>
+    </div>
+    <div class="instr-body" id="instrBody">
+      <ol>
+        <li>Fill in the entry and tap <strong>Add to batch</strong>.</li>
+        <li>Repeat for each job or day.</li>
+        <li>Open <strong>Entries</strong> to review or edit.</li>
+        <li>Open <strong>Send</strong>, tap <strong>Send email</strong>, then send from Mail.</li>
+        <li>Set partner names, per-person working hours, and the recipient email/phone under
+            <strong>Send → ⚙ Settings</strong>.</li>
+      </ol>
+    </div>
+
+    <div class="form-section">
+
+      <div class="field-row">
+        <div class="field" id="field-date">
+          <div class="field-label-row">
+            <label for="date" style="margin-bottom:0;">Date</label>
+            <span class="weekday-chip" id="weekday"></span>
+          </div>
+          <input type="date" id="date" name="date" onchange="updateWeekday()">
+          <div class="err-msg">Required</div>
+        </div>
+        <div class="field" id="field-employee">
+          <label for="employee">Employee</label>
+          <!-- Options are populated from settings (names live in settings, not the source) -->
+          <select id="employee" name="employee" onchange="toggleWorking()">
+            <option value="">Select</option>
+          </select>
+          <div class="err-msg">Required</div>
+        </div>
+      </div>
+
+      <div class="field" id="field-customer">
+        <label for="customer">Customer</label>
+        <input type="text" id="customer" name="customer" placeholder="Customer name" autocomplete="off" autocorrect="off">
+        <div class="err-msg">Required</div>
+      </div>
+
+      <div class="field" id="field-jobpo">
+        <label for="jobpo">Job / PO <span class="opt-tag">(optional)</span></label>
+        <input type="text" id="jobpo" name="jobpo" placeholder="Job name or PO number" autocomplete="off" autocorrect="off">
+      </div>
+
+      <div class="field-row hours-row" id="hoursRow">
+        <div class="field" id="field-billable">
+          <label for="billable">Billable</label>
+          <div class="hours-wrap">
+            <input type="number" id="billable" name="billable" placeholder="0" min="0" max="24" step="0.25" inputmode="decimal">
+            <span class="unit">hrs</span>
+          </div>
+          <div class="err-msg">Required</div>
+        </div>
+        <div class="field" id="field-working" style="display:none;">
+          <label for="working">Working <span class="opt-tag">(on site)</span></label>
+          <div class="hours-wrap">
+            <input type="number" id="working" name="working" placeholder="0" min="0" max="24" step="0.25" inputmode="decimal">
+            <span class="unit">hrs</span>
+          </div>
+          <div class="err-msg">Required</div>
+        </div>
+      </div>
+
+      <div class="field" id="field-description">
+        <label for="description">Description</label>
+        <textarea id="description" name="description" placeholder="Work performed…"></textarea>
+        <div class="err-msg">Required</div>
+      </div>
+
+      <div class="field" id="field-notes">
+        <label for="notes">Notes <span class="opt-tag">(optional)</span></label>
+        <input type="text" id="notes" name="notes" placeholder="special rates, vendor invoices, ready to bill" autocomplete="off">
+      </div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="add-wrap">
+      <button class="btn-add" onclick="addEntry()">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="8" stroke="white" stroke-width="1.5"/><path d="M9 5v8M5 9h8" stroke="white" stroke-width="1.8" stroke-linecap="round"/></svg>
+        Add to batch
+      </button>
+    </div>
+  </div>
+
+  <!-- ── ENTRIES PANEL ── -->
+  <div class="panel" id="panel-entries">
+    <div class="entries-header">
+      <div class="entries-title" id="entriesTitle">No entries yet</div>
+      <button class="btn-clear-all" onclick="clearAll()" id="clearAllBtn" style="display:none">Clear all</button>
+    </div>
+    <div id="emptyState" class="empty-state">
+      <span class="icon">📋</span>
+      <p>Nothing added yet.<br>Add entries on the <strong>Add Entry</strong> tab.</p>
+    </div>
+    <div class="group-wrap" id="groupWrap"></div>
+  </div>
+
+  <!-- ── SEND PANEL ── -->
+  <div class="panel" id="panel-send">
+    <div class="send-section">
+
+      <!-- Settings: recipients + partners, edited inline and remembered on this device -->
+      <div class="settings-bar">
+        <button class="settings-toggle-btn" id="settingsToggleBtn" onclick="toggleSettings()" aria-expanded="false" aria-controls="settingsPanel">
+          <span class="gear">
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none"><path d="M10 13a3 3 0 100-6 3 3 0 000 6z" stroke="currentColor" stroke-width="1.4"/><path d="M10 1.5l1.2 2.1 2.4-.3.6 2.3 2.2 1-.6 2.4 1.5 1.9-1.5 1.9.6 2.4-2.2 1-.6 2.3-2.4-.3L10 18.5l-1.2-2.1-2.4.3-.6-2.3-2.2-1 .6-2.4L1.7 9.2l1.5-1.9-.6-2.4 2.2-1 .6-2.3 2.4.3L10 1.5z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>
+          </span>
+          Settings
+        </button>
+      </div>
+      <div class="settings-panel" id="settingsPanel"><div id="settingsInner"></div></div>
+
+      <div class="send-preview">
+        <div class="send-preview-label">Batch preview</div>
+        <pre id="previewText"><span class="send-empty">No entries yet</span></pre>
+      </div>
+
+      <div class="send-info">
+        Tapping <strong>Send email</strong> opens Mail with this batch ready. The subject includes today's date for easy searching. Review it in Mail, then tap Send. <strong>The batch clears from this app once you tap Send email.</strong>
+      </div>
+
+      <div class="send-to" id="emailTo">Email to: (tap Send email to set)</div>
+      <button class="btn-send email" id="btnEmail" onclick="sendEmail()" disabled>
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="2" y="4" width="16" height="12" rx="2" stroke="white" stroke-width="1.5"/><path d="M2 7l8 5 8-5" stroke="white" stroke-width="1.5" stroke-linecap="round"/></svg>
+        Send email
+      </button>
+
+      <div class="send-to" id="smsTo">Text to: (tap Send as text to set)</div>
+      <button class="btn-send sms" id="btnSms" onclick="sendSMS()" disabled>
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 3h14a1 1 0 011 1v9a1 1 0 01-1 1H6l-4 3V4a1 1 0 011-1z" stroke="white" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        Send as text
+      </button>
+
+      <button class="btn-clear-batch" id="btnClearBatch" onclick="clearBatch()" disabled>Clear batch without sending</button>
+    </div>
+    <div class="footer-note">Sending opens Mail or Messages — nothing sends automatically.<br>Unsent entries are saved on this phone between sessions.</div>
+  </div>
+
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  /* ── STORAGE KEYS ── */
+  const STORAGE_KEY   = 'timesheet_entries';
+  const SETTINGS_KEY  = 'timesheet_settings';
+
+  /* ── SETTINGS (recipients + employees) — stored on this device only ── */
+  // Defaults are just slot labels; real values entered on first use and remembered.
+  // `employees` is any-length; each has a `working` flag = also logs on-site "working" hours
+  // (not just billable). Names/toggles are edited in the Settings panel on the Send tab.
+  const DEFAULT_SETTINGS = {
+    email: '', sms: '',
+    employees: [
+      { name: 'Joe',   working: false },
+      { name: 'Jakub', working: true  },
+    ],
+  };
+
+  // Coerce any stored/legacy shape into { email, sms, employees:[{name,working}] }.
+  function normalizeSettings(parsed) {
+    const s = { email: '', sms: '', employees: [] };
+    if (parsed && typeof parsed === 'object') {
+      if (typeof parsed.email === 'string') s.email = parsed.email;
+      if (typeof parsed.sms   === 'string') s.sms   = parsed.sms;
+      if (Array.isArray(parsed.employees)) {
+        s.employees = parsed.employees
+          .map(e => ({ name: String((e && e.name) || '').trim(), working: !!(e && e.working) }))
+          .filter(e => e.name !== '');
+      } else if (parsed.name1 || parsed.name2) {
+        // Legacy { name1, name2 } shape: slot 2 was the on-site "working hours" employee.
+        if (parsed.name1) s.employees.push({ name: String(parsed.name1).trim(), working: false });
+        if (parsed.name2) s.employees.push({ name: String(parsed.name2).trim(), working: true  });
+      }
+    }
+    if (!s.employees.length) {
+      s.employees = DEFAULT_SETTINGS.employees.map(e => ({ name: e.name, working: e.working }));
+    }
+    return s;
+  }
+
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      return normalizeSettings(raw ? JSON.parse(raw) : {});
+    } catch(e) { return normalizeSettings({}); }
+  }
+
+  function saveSettings(s) {
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch(e) {}
+  }
+
+  let settings = loadSettings();
+
+  // Prompt once for the email if not set, remember it. Returns '' if user cancels.
+  function ensureEmail() {
+    if (!settings.email) {
+      const v = (prompt('Enter the email address to send timesheets to:') || '').trim();
+      if (v) { settings.email = v; saveSettings(settings); }
+    }
+    return settings.email;
+  }
+
+  // Prompt once for the phone number if not set, remember it.
+  function ensureSms() {
+    if (!settings.sms) {
+      const v = (prompt('Enter the phone number to text timesheets to:') || '').trim();
+      if (v) { settings.sms = v; saveSettings(settings); }
+    }
+    return settings.sms;
+  }
+
+  /* ── EMPLOYEE HELPERS (all name/working logic keys off settings, never a literal) ── */
+  // Does this employee also log on-site "working" hours? Looked up by name, so an
+  // already-saved entry only matches a currently-configured employee — renaming an
+  // employee changes who tracks working hours going forward (behaviour (a), see below).
+  function empWorking(name) {
+    const e = settings.employees.find(x => x.name === name);
+    return !!(e && e.working);
+  }
+
+  // Rebuild the Add-Entry employee dropdown from settings, preserving the current pick.
+  function renderEmployeeOptions() {
+    const sel  = document.getElementById('employee');
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">Select</option>' +
+      settings.employees.map(e => `<option value="${esc(e.name)}">${esc(e.name)}</option>`).join('');
+    sel.value = settings.employees.some(e => e.name === prev) ? prev : '';
+  }
+
+  // Options for an edit-form employee dropdown. Behaviour (a): if an entry's stored
+  // employee was renamed/removed in settings, keep it as an option so editing the entry
+  // doesn't silently reassign it to someone else.
+  function employeeOptionsHtml(selectedName) {
+    const names = settings.employees.map(e => e.name);
+    if (selectedName && !names.includes(selectedName)) names.unshift(selectedName);
+    return names.map(n =>
+      `<option value="${esc(n)}"${n === selectedName ? ' selected' : ''}>${esc(n)}</option>`
+    ).join('');
+  }
+
+  /* ── SETTINGS PANEL (inline, on the Send tab) ── */
+  // A draft copy is edited in the panel and only committed to `settings` on Save, so
+  // add/remove/typing can be abandoned by just closing the panel.
+  let settingsDraft = null;
+
+  function toggleSettings() {
+    const panel = document.getElementById('settingsPanel');
+    const btn   = document.getElementById('settingsToggleBtn');
+    if (panel.classList.contains('open')) {
+      panel.classList.remove('open');
+      btn.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    settingsDraft = {
+      email: settings.email,
+      sms:   settings.sms,
+      employees: settings.employees.map(e => ({ name: e.name, working: !!e.working })),
+    };
+    renderSettings();
+    panel.classList.add('open');
+    btn.classList.add('open');
+    btn.setAttribute('aria-expanded', 'true');
+  }
+
+  // Read the live inputs back into the draft (called before any re-render or save).
+  function syncDraftFromInputs() {
+    const emailEl = document.getElementById('set-email');
+    const smsEl   = document.getElementById('set-sms');
+    if (emailEl) settingsDraft.email = emailEl.value;
+    if (smsEl)   settingsDraft.sms   = smsEl.value;
+    settingsDraft.employees = settingsDraft.employees.map((e, i) => {
+      const nameEl = document.getElementById('set-emp-name-' + i);
+      const workEl = document.getElementById('set-emp-working-' + i);
+      return {
+        name:    nameEl ? nameEl.value   : e.name,
+        working: workEl ? workEl.checked : e.working,
+      };
+    });
+  }
+
+  function renderSettings() {
+    const rows = settingsDraft.employees.map((e, i) => `
+      <div class="settings-emp-row">
+        <input type="text" id="set-emp-name-${i}" value="${esc(e.name)}" placeholder="Partner name" autocomplete="off" autocorrect="off">
+        <label class="settings-work-toggle">
+          <input type="checkbox" id="set-emp-working-${i}"${e.working ? ' checked' : ''}> Working hrs
+        </label>
+        <button class="settings-remove" onclick="removeEmployee(${i})" aria-label="Remove partner">&times;</button>
+      </div>`).join('');
+    document.getElementById('settingsInner').innerHTML = `
+      <div class="field">
+        <label for="set-email">Email recipient</label>
+        <input type="email" id="set-email" value="${esc(settingsDraft.email)}" placeholder="name@example.com" autocomplete="off" autocorrect="off">
+      </div>
+      <div class="field">
+        <label for="set-sms">Text recipient</label>
+        <input type="tel" id="set-sms" value="${esc(settingsDraft.sms)}" placeholder="Phone number" autocomplete="off">
+      </div>
+      <div class="settings-emp-label">Partners — tick "Working hrs" for anyone who also logs on-site hours</div>
+      ${rows}
+      <button class="settings-add" onclick="addEmployee()">+ Add partner</button>
+      <button class="settings-save" onclick="saveSettingsFromPanel()">Save settings</button>`;
+  }
+
+  function addEmployee() {
+    syncDraftFromInputs();
+    settingsDraft.employees.push({ name: '', working: false });
+    renderSettings();
+    // Focus the freshly added name field so the user can type straight away.
+    const el = document.getElementById('set-emp-name-' + (settingsDraft.employees.length - 1));
+    if (el) el.focus();
+  }
+
+  function removeEmployee(i) {
+    syncDraftFromInputs();
+    settingsDraft.employees.splice(i, 1);
+    renderSettings();
+  }
+
+  function saveSettingsFromPanel() {
+    syncDraftFromInputs();
+    // Trim, drop blank rows, dedupe by name (dropdown value + working lookup key on name).
+    const seen = new Set();
+    const emps = [];
+    settingsDraft.employees.forEach(e => {
+      const name = e.name.trim();
+      if (name && !seen.has(name)) { seen.add(name); emps.push({ name, working: !!e.working }); }
+    });
+    if (!emps.length) { showToast('Add at least one partner'); return; }
+    settings.email     = settingsDraft.email.trim();
+    settings.sms       = settingsDraft.sms.trim();
+    settings.employees = emps;
+    saveSettings(settings);
+    // Behaviour (a): existing entries keep their stored employee string. Renaming just
+    // changes who is configured going forward; an old name simply stops matching empWorking().
+    renderEmployeeOptions();
+    toggleWorking();        // re-evaluate the Add-Entry working field for the current pick
+    renderEntries();
+    renderPreview();
+    document.getElementById('settingsPanel').classList.remove('open');
+    document.getElementById('settingsToggleBtn').classList.remove('open');
+    document.getElementById('settingsToggleBtn').setAttribute('aria-expanded', 'false');
+    showToast('Settings saved');
+  }
+
+  const DOW_SHORT = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const DOW_LONG  = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const MON_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  /* ── STATE ── */
+  let entries = [];
+
+  /* ── PERSISTENCE ── */
+  function saveEntries() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(entries)); } catch(e) {}
+  }
+
+  function loadEntries() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) entries = JSON.parse(raw);
+    } catch(e) { entries = []; }
+  }
+
+  function clearStorage() {
+    try { localStorage.removeItem(STORAGE_KEY); } catch(e) {}
+  }
+
+  /* ── DATE HELPERS ── */
+  // Parse YYYY-MM-DD as local date (avoids UTC off-by-one)
+  function dparts(s) {
+    const [y, m, d] = s.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+
+  // ISO date string from a JS Date: YYYY-MM-DD
+  function isoDate(d) {
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  }
+
+  function dowShort(s)       { return DOW_SHORT[dparts(s).getDay()]; }
+  function dateHeaderText(s) {
+    const dt = dparts(s);
+    return `${DOW_LONG[dt.getDay()]}, ${MON_SHORT[dt.getMonth()]} ${dt.getDate()}`;
+  }
+  function fmtHrs(n) { return (Math.round(n * 100) / 100).toString(); }
+
+  /* ── INIT ── */
+  (function init() {
+    // Set today
+    const today = isoDate(new Date());
+    document.getElementById('date').value = today;
+    updateWeekday();
+    // Populate the employee dropdown from settings (names are not in the source)
+    renderEmployeeOptions();
+    // Restore saved entries
+    loadEntries();
+    renderEntries();
+    renderPreview();
+  })();
+
+  /* ── INSTRUCTIONS TOGGLE ── */
+  function toggleInstr() {
+    const body   = document.getElementById('instrBody');
+    const toggle = document.getElementById('instrToggle');
+    const open   = body.classList.toggle('open');
+    toggle.classList.toggle('open', open);
+  }
+
+  /* ── WEEKDAY ── */
+  function updateWeekday() {
+    const v = document.getElementById('date').value;
+    document.getElementById('weekday').textContent = v ? DOW_LONG[dparts(v).getDay()].toUpperCase() : '';
+  }
+
+  /* ── WORKING FIELD TOGGLE ── */
+  function toggleWorking() {
+    const show = empWorking(document.getElementById('employee').value);
+    document.getElementById('field-working').style.display = show ? '' : 'none';
+    document.getElementById('hoursRow').classList.toggle('two', show);
+  }
+
+  /* ── TAB SWITCHING ── */
+  function switchTab(tab) {
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.getElementById('panel-' + tab).classList.add('active');
+    ['form','entries','send'].forEach((t, i) => {
+      if (t === tab) document.querySelectorAll('.tab')[i].classList.add('active');
+    });
+    if (tab === 'entries') renderEntries();
+    if (tab === 'send')    renderPreview();
+  }
+
+  /* ── VALIDATION ── */
+  function validate() {
+    const emp = document.getElementById('employee').value;
+    const required = ['date','employee','customer','billable','description'];
+    if (empWorking(emp)) required.push('working');
+    let ok = true;
+    document.querySelectorAll('#panel-form .field').forEach(f => f.classList.remove('error'));
+    required.forEach(id => {
+      if (document.getElementById(id).value.trim() === '') {
+        document.getElementById('field-' + id).classList.add('error');
+        ok = false;
+      }
+    });
+    return ok;
+  }
+
+  /* ── ADD ENTRY ── */
+  function addEntry() {
+    if (!validate()) { showToast('Fill in the required fields'); return; }
+    const emp = document.getElementById('employee').value;
+    entries.push({
+      id:          Date.now(),
+      date:        document.getElementById('date').value,
+      employee:    emp,
+      billable:    document.getElementById('billable').value,
+      working:     empWorking(emp) ? document.getElementById('working').value : '',
+      customer:    document.getElementById('customer').value.trim(),
+      jobpo:       document.getElementById('jobpo').value.trim(),
+      description: document.getElementById('description').value.trim(),
+      notes:       document.getElementById('notes').value.trim(),
+    });
+    saveEntries();
+    resetForm();
+    renderEntries();
+    renderPreview();
+    showToast('Entry added');
+  }
+
+  function resetForm() {
+    document.getElementById('customer').value    = '';
+    document.getElementById('jobpo').value       = '';
+    document.getElementById('billable').value    = '';
+    document.getElementById('working').value     = '';
+    document.getElementById('description').value = '';
+    document.getElementById('notes').value       = '';
+    document.querySelectorAll('#panel-form .field').forEach(f => f.classList.remove('error'));
+    document.getElementById('customer').focus();
+  }
+
+  /* ── SORT: date asc → employee asc → insertion order ── */
+  function sorted() {
+    return [...entries].sort((a, b) => {
+      if (a.date !== b.date)         return a.date     < b.date     ? -1 : 1;
+      if (a.employee !== b.employee) return a.employee < b.employee ? -1 : 1;
+      return a.id - b.id;
+    });
+  }
+
+  /* ── OUTPUT FORMAT: 8 pipe-delimited fields ── */
+  function fmtLine(e) {
+    return `${e.date} | ${e.employee} | ${e.billable} | ${e.working} | ${e.customer} | ${e.jobpo} | ${e.description} | ${e.notes}`;
+  }
+
+  /* ── BATCH BUILD ── uses ISO date for send date ── */
+  function buildBatch(sendDate) {
+    if (!entries.length) return '';
+    return `Timesheet\nSent: ${isoDate(sendDate)}\n` + sorted().map(fmtLine).join('\n');
+  }
+
+  /* ── HTML ESCAPE ── */
+  function esc(s) {
+    return String(s || '')
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  /* ── ENTRIES RENDER ── */
+  function renderEntries() {
+    const wrap     = document.getElementById('groupWrap');
+    const empty    = document.getElementById('emptyState');
+    const title    = document.getElementById('entriesTitle');
+    const clearBtn = document.getElementById('clearAllBtn');
+
+    if (!entries.length) {
+      empty.style.display = '';
+      wrap.innerHTML = '';
+      title.textContent = 'No entries yet';
+      clearBtn.style.display = 'none';
+      return;
+    }
+
+    empty.style.display = 'none';
+    clearBtn.style.display = '';
+    title.textContent = entries.length + (entries.length === 1 ? ' entry' : ' entries');
+
+    const list = sorted();
+    const byDate = {};
+    list.forEach(e => { (byDate[e.date] = byDate[e.date] || []).push(e); });
+
+    let html = '';
+    Object.keys(byDate).sort().forEach(date => {
+      html += `<div class="date-group"><div class="date-header">${dateHeaderText(date)}</div>`;
+
+      const byEmp = {};
+      byDate[date].forEach(e => { (byEmp[e.employee] = byEmp[e.employee] || []).push(e); });
+
+      Object.keys(byEmp).sort().forEach(emp => {
+        const rows    = byEmp[emp];
+        const sumBill = rows.reduce((s, e) => s + (parseFloat(e.billable) || 0), 0);
+        const sumWork = rows.reduce((s, e) => s + (parseFloat(e.working)  || 0), 0);
+        let hrsLabel  = `${fmtHrs(sumBill)}h billable`;
+        if (empWorking(emp)) hrsLabel += ` <span class="wk">· ${fmtHrs(sumWork)}h working</span>`;
+
+        html += `<div class="emp-header">
+          <span class="emp-name">${esc(emp)}</span>
+          <span class="emp-hrs">${hrsLabel}</span>
+        </div>`;
+
+        rows.forEach(e => {
+          let badges = `<span class="badge bill">${e.billable}h</span>`;
+          if (empWorking(e.employee)) badges += `<span class="badge work">${e.working || 0}h wk</span>`;
+
+          html += `<div class="entry-row" id="row-${e.id}">
+            <div class="entry-row-top">
+              <div style="min-width:0;flex:1;">
+                <div class="cust">${esc(e.customer)}</div>
+                ${e.jobpo  ? `<div class="jobpo">${esc(e.jobpo)}</div>` : ''}
+                <div class="desc">${esc(e.description)}</div>
+                ${e.notes  ? `<div class="enotes">${esc(e.notes)}</div>` : ''}
+              </div>
+              <div class="entry-badges">${badges}</div>
+            </div>
+            <div class="entry-mini-actions">
+              <button class="mini-btn edit" onclick="openEdit(${e.id})">
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M9.5 2.5l2 2-7 7H2.5v-2l7-7z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>Edit
+              </button>
+              <button class="mini-btn delete" onclick="deleteEntry(${e.id})">
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 3.5h10M5 3.5V2.5h4v1M5.5 6v4M8.5 6v4M3 3.5l.75 8h6.5l.75-8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>Delete
+              </button>
+            </div>
+            <div class="entry-edit-form" id="edit-${e.id}">
+              <div class="field">
+                <label>Date</label>
+                <input type="date" id="edit-date-${e.id}" value="${e.date}">
+              </div>
+              <div class="field">
+                <label>Employee</label>
+                <select id="edit-emp-${e.id}" onchange="toggleEditWorking(${e.id})">
+                  ${employeeOptionsHtml(e.employee)}
+                </select>
+              </div>
+              <div class="field">
+                <label>Customer</label>
+                <input type="text" id="edit-cust-${e.id}" value="${esc(e.customer)}" autocomplete="off">
+              </div>
+              <div class="field">
+                <label>Job / PO <span class="opt-tag">(optional)</span></label>
+                <input type="text" id="edit-jobpo-${e.id}" value="${esc(e.jobpo)}" autocomplete="off">
+              </div>
+              <div class="field">
+                <label>Billable hours</label>
+                <div class="hours-wrap">
+                  <input type="number" id="edit-bill-${e.id}" value="${e.billable}" min="0" max="24" step="0.25" inputmode="decimal">
+                  <span class="unit">hrs</span>
+                </div>
+              </div>
+              <div class="field" id="edit-working-field-${e.id}" style="display:${empWorking(e.employee)?'':'none'};">
+                <label>Working hours</label>
+                <div class="hours-wrap">
+                  <input type="number" id="edit-work-${e.id}" value="${e.working}" min="0" max="24" step="0.25" inputmode="decimal">
+                  <span class="unit">hrs</span>
+                </div>
+              </div>
+              <div class="field">
+                <label>Description</label>
+                <textarea id="edit-desc-${e.id}">${esc(e.description)}</textarea>
+              </div>
+              <div class="field">
+                <label>Notes <span class="opt-tag">(optional)</span></label>
+                <input type="text" id="edit-notes-${e.id}" value="${esc(e.notes)}" autocomplete="off">
+              </div>
+              <button class="edit-save-btn" onclick="saveEdit(${e.id})">Save changes</button>
+            </div>
+          </div>`;
+        });
+      });
+
+      html += `</div>`;
+    });
+
+    wrap.innerHTML = html;
+  }
+
+  function openEdit(id) {
+    document.querySelectorAll('.entry-edit-form.open').forEach(f => {
+      if (f.id !== 'edit-' + id) f.classList.remove('open');
+    });
+    document.getElementById('edit-' + id).classList.toggle('open');
+  }
+
+  function toggleEditWorking(id) {
+    const emp = document.getElementById('edit-emp-' + id).value;
+    document.getElementById('edit-working-field-' + id).style.display = empWorking(emp) ? '' : 'none';
+  }
+
+  function saveEdit(id) {
+    const idx = entries.findIndex(e => e.id === id);
+    if (idx < 0) return;
+    const emp   = document.getElementById('edit-emp-' + id).value;
+    const known = settings.employees.some(x => x.name === emp);
+    entries[idx] = {
+      id,
+      date:        document.getElementById('edit-date-' + id).value,
+      employee:    emp,
+      billable:    document.getElementById('edit-bill-' + id).value,
+      // Working hours: save the field for a working employee; clear it for a configured
+      // non-working one. But if the employee is unconfigured (a name renamed away — the
+      // Working field is then hidden, behaviour (a)), keep the stored value so an unrelated
+      // edit doesn't silently wipe the entry's working hours.
+      working:     empWorking(emp) ? document.getElementById('edit-work-' + id).value
+                                   : (known ? '' : entries[idx].working),
+      customer:    document.getElementById('edit-cust-' + id).value.trim(),
+      jobpo:       document.getElementById('edit-jobpo-' + id).value.trim(),
+      description: document.getElementById('edit-desc-' + id).value.trim(),
+      notes:       document.getElementById('edit-notes-' + id).value.trim(),
+    };
+    saveEntries();
+    renderEntries();
+    renderPreview();
+    showToast('Entry updated');
+  }
+
+  function deleteEntry(id) {
+    entries = entries.filter(e => e.id !== id);
+    saveEntries();
+    renderEntries();
+    renderPreview();
+    showToast('Entry removed');
+  }
+
+  function clearAll() {
+    if (!confirm('Clear all ' + entries.length + ' entries?')) return;
+    entries = [];
+    clearStorage();
+    renderEntries();
+    renderPreview();
+    showToast('All entries cleared');
+  }
+
+  /* ── SEND PREVIEW ── */
+  function renderPreview() {
+    const pre      = document.getElementById('previewText');
+    const emailBtn = document.getElementById('btnEmail');
+    const smsBtn   = document.getElementById('btnSms');
+    const clrBtn   = document.getElementById('btnClearBatch');
+    // Reflect stored recipient (entered once, remembered on this device)
+    document.getElementById('emailTo').textContent =
+      settings.email ? ('Email to: ' + settings.email) : 'Email to: (tap Send email to set)';
+    document.getElementById('smsTo').textContent =
+      settings.sms ? ('Text to: ' + settings.sms) : 'Text to: (tap Send as text to set)';
+    if (!entries.length) {
+      pre.innerHTML     = '<span class="send-empty">No entries yet</span>';
+      emailBtn.disabled = true;
+      smsBtn.disabled   = true;
+      clrBtn.disabled   = true;
+    } else {
+      pre.textContent   = buildBatch(new Date());
+      emailBtn.disabled = false;
+      smsBtn.disabled   = false;
+      clrBtn.disabled   = false;
+    }
+  }
+
+  /* ── SEND ── clears storage on tap, keeps on screen until next action ── */
+  function sendEmail() {
+    const now   = new Date();
+    const batch = buildBatch(now);
+    if (!batch) return;
+    const to = ensureEmail();
+    if (!to) return;                 // cancelled: keep entries, do nothing
+    const subject = encodeURIComponent(`Timesheet — ${isoDate(now)}`);
+    const body    = encodeURIComponent(batch);
+    // Recipient confirmed: clear persisted batch; entries stay in memory until next action
+    clearStorage();
+    entries = [];
+    renderEntries();
+    renderPreview();
+    window.location.href = `mailto:${to}?subject=${subject}&body=${body}`;
+  }
+
+  function sendSMS() {
+    const now   = new Date();
+    const batch = buildBatch(now);
+    if (!batch) return;
+    const to = ensureSms();
+    if (!to) return;                 // cancelled: keep entries, do nothing
+    const body = encodeURIComponent(batch);
+    clearStorage();
+    entries = [];
+    renderEntries();
+    renderPreview();
+    window.location.href = `sms:${to}&body=${body}`;
+  }
+
+  /* ── MANUAL CLEAR ── */
+  function clearBatch() {
+    if (!confirm('Clear all ' + entries.length + ' entries without sending?')) return;
+    entries = [];
+    clearStorage();
+    renderEntries();
+    renderPreview();
+    showToast('Batch cleared');
+  }
+
+  /* ── TOAST ── */
+  let toastTimer;
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
+  }
+</script>
+</body>
+</html>
